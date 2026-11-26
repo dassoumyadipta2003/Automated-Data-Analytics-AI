@@ -1,0 +1,21 @@
+
+# Virtual environment
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environment variables
+.env
+
+# Data files
+data/sample/
+data/processed/
+
+# Generated reports
+reports/
+
+# Jupyter
+.ipynb_checkpoints/
