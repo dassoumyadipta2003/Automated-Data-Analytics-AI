@@ -1,0 +1,48 @@
+
+# ==========================================
+# CORE PYTHON & DATA PROCESSING
+# ==========================================
+pandas
+numpy
+pyarrow
+openpyxl
+
+# ==========================================
+# STATISTICS & DATA ANALYTICS
+# ==========================================
+scipy
+statsmodels
+
+# ==========================================
+# DATA VISUALIZATION
+# ==========================================
+matplotlib
+seaborn
+plotly
+
+# ==========================================
+# DATA VALIDATION & CONFIGURATION
+# ==========================================
+pydantic
+python-dotenv
+
+# ==========================================
+# OPENAI & LLM INTEGRATION
+# ==========================================
+openai
+langchain
+langchain-core
+langchain-openai
+
+# ==========================================
+# AGENTIC AI & WORKFLOWS
+# ==========================================
+langgraph
+
+
+sentence-transformers
+
+langchain-text-splitters
+
+chromadb
+langchain-chroma
