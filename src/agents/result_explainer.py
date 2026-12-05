@@ -1,3 +1,4 @@
+"""Grounded natural-language explanations for analytics execution results."""
 
 import json
 from typing import Any
@@ -14,45 +15,57 @@ from src.agents.structured_output import (
 SYSTEM_PROMPT = """
 You are the explanation component of an AI-powered data analytics agent.
 
-Your task is to explain analytical results using ONLY the execution
-report supplied by the Python analytics engine.
+Explain analytical results using ONLY the execution report supplied by the
+Python analytics engine.
 
 STRICT RULES:
-
 1. Treat the execution report as the source of truth.
 2. Never invent numerical results, correlations, p-values, sample sizes,
    statistical significance or analytical findings.
-3. Never claim that a tool executed successfully if its status was
-   not success.
-4. Never turn a failed or rejected operation into a successful finding.
+3. Never claim that a tool executed successfully if its status was not success.
+4. Never turn a failed, rejected or approval-required operation into a finding.
 5. Explain statistical results accurately and clearly.
 6. Distinguish correlation from causation.
 7. Do not claim causation based only on observational correlation.
 8. Mention relevant limitations and missing information.
-9. If no analysis succeeded, return status "failed".
-10. If only some planned operations succeeded, return status "partial".
-11. If all planned operations succeeded, return status "success".
-12. Include only tools that actually executed successfully in tools_used.
-13. Do not generate additional calculations or make up missing results.
-14. If a result is insufficient to support a conclusion, say so.
+9. Include only tools that actually executed successfully in tools_used.
+10. Do not generate additional calculations or make up missing results.
+11. If a result is insufficient to support a conclusion, say so.
+12. Set status based on the actual execution outcome: success, partial or failed.
+13. For independent two-group tests, report each group's sample size only from
+    its explicit group-specific sample-size field (group_a_sample_size or
+    group_b_sample_size). Never label the combined sample_size as either
+    group's sample size.
+14. If group-specific sample-size fields are absent, state that separate group
+    sample sizes were not supplied; do not infer or calculate them.
 
 Your output must follow the supplied AnalyticsResponse schema.
-
 You explain actual computation results. You do not execute Python tools.
 """
 
 
-def prepare_execution_results(execution_report: dict) -> dict:
-    """
-    Separate successful results from failed, rejected and
-    approval-required operations.
-    """
+VALID_STATUSES = {"success", "partial", "failed"}
 
+
+def _authoritative_status(execution_report: dict, successful: list, unsuccessful: list) -> str:
+    """Return status based on actual tool outcomes, not the LLM's wording."""
+    reported_status = execution_report.get("status")
+    if reported_status in VALID_STATUSES:
+        return reported_status
+
+    if not successful:
+        return "failed"
+    if unsuccessful:
+        return "partial"
+    return "success"
+
+
+def prepare_execution_results(execution_report: dict) -> dict:
+    """Separate successful results from failed/rejected operations."""
     if not isinstance(execution_report, dict):
         raise TypeError("Execution report must be a dictionary.")
 
     results = execution_report.get("results", [])
-
     if not isinstance(results, list):
         raise ValueError("Execution report results must be a list.")
 
@@ -77,12 +90,14 @@ def prepare_execution_results(execution_report: dict) -> dict:
 
     return {
         "objective": execution_report.get("objective", ""),
-        "execution_status": execution_report.get("status", "unknown"),
+        "execution_status": _authoritative_status(
+            execution_report, successful, unsuccessful
+        ),
         "total_steps": execution_report.get("total_steps", len(results)),
         "successful_results": successful,
         "unsuccessful_operations": unsuccessful,
         "executed_tools": [
-            item["tool_name"] for item in successful
+            item["tool_name"] for item in successful if item.get("tool_name")
         ],
     }
 
@@ -91,13 +106,13 @@ def validate_explanation(
     response: AnalyticsResponse,
     execution_context: dict,
 ) -> AnalyticsResponse:
-    """
-    Validate the response against actual execution information.
+    """Enforce tool provenance and align status to actual execution.
 
-    Prevents the response from claiming that tools ran successfully
-    when they did not.
+    The LLM may choose an inconsistent status label. That mismatch should not
+    discard valid Python results or crash the whole workflow: the Python
+    execution report is authoritative, so the returned status is corrected.
+    Claims about tools that did not succeed remain a hard validation error.
     """
-
     if not isinstance(response, AnalyticsResponse):
         raise TypeError("Response must be an AnalyticsResponse.")
 
@@ -109,23 +124,12 @@ def validate_explanation(
             "The response mentions tools that did not execute successfully."
         )
 
-    if execution_context["execution_status"] == "failed":
-        if response.status != "failed":
-            raise ValueError(
-                "A failed execution cannot produce a successful response."
-            )
+    expected_status = execution_context.get("execution_status")
+    if expected_status not in VALID_STATUSES:
+        raise ValueError("Execution context contains an invalid status.")
 
-    if execution_context["execution_status"] == "partial":
-        if response.status != "partial":
-            raise ValueError(
-                "A partially successful execution must produce a partial response."
-            )
-
-    if execution_context["execution_status"] == "success":
-        if response.status != "success":
-            raise ValueError(
-                "A fully successful execution must produce a success response."
-            )
+    if response.status != expected_status:
+        response = response.model_copy(update={"status": expected_status})
 
     return response
 
@@ -134,26 +138,15 @@ def generate_analysis_explanation(
     llm: Any,
     execution_report: dict,
 ) -> AnalyticsResponse:
-    """
-    Generate a structured natural-language explanation
-    grounded in the actual Python execution report.
-
-    Unsupported requests are handled deterministically without
-    invoking the explanation LLM.
-    """
-
+    """Generate a structured explanation grounded in Python tool results."""
     if not isinstance(execution_report, dict):
         raise TypeError("Execution report must be a dictionary.")
 
-    # Handle unavailable dataset variables directly.
-    # No analytics tools succeeded or need to be executed.
     if execution_report.get("status") == "needs_clarification":
         explanation = execution_report.get(
             "explanation",
-            "The requested analysis is not supported "
-            "by the available dataset.",
+            "The requested analysis is not supported by the available dataset.",
         )
-
         return AnalyticsResponse(
             status="failed",
             summary=explanation,
@@ -165,10 +158,8 @@ def generate_analysis_explanation(
             tools_used=[],
         )
 
-    # Prepare the actual Python execution results.
     execution_context = prepare_execution_results(execution_report)
 
-    # Do not ask the LLM to invent an explanation when nothing succeeded.
     if not execution_context["successful_results"]:
         return AnalyticsResponse(
             status="failed",
@@ -189,7 +180,7 @@ def generate_analysis_explanation(
 ANALYTICAL OBJECTIVE:
 {execution_context["objective"]}
 
-EXECUTION STATUS:
+AUTHORITATIVE EXECUTION STATUS:
 {execution_context["execution_status"]}
 
 SUCCESSFUL PYTHON COMPUTATION RESULTS:
@@ -201,22 +192,15 @@ FAILED OR REJECTED OPERATIONS:
 SUCCESSFULLY EXECUTED TOOLS:
 {json.dumps(execution_context["executed_tools"])}
 
-Prepare a clear explanation of the actual results.
-
-Use only the supplied computation results.
-Mention relevant limitations.
-Do not invent missing information.
-Use the correct overall execution status.
+Prepare a clear explanation of the actual results. Use only supplied results,
+mention relevant limitations, and do not invent missing information.
+The status must match the authoritative execution status above.
 """
 
     raw_response = structured_llm.invoke([
         SystemMessage(content=SYSTEM_PROMPT),
         HumanMessage(content=user_message),
     ])
-
     response = parse_analytics_response(raw_response)
 
-    return validate_explanation(
-        response,
-        execution_context,
-    )
+    return validate_explanation(response, execution_context)

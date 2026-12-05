@@ -242,3 +242,101 @@ def time_series_plot(
     )
 
     return fig
+
+def grouped_numeric_bar_chart(
+    df: pd.DataFrame,
+    group_by_column: str,
+    value_column: str,
+    aggregation: str = "sum",
+    top_n: int = 100,
+    ascending: bool = False,
+):
+    """Plot an aggregated numeric measure for each categorical group.
+
+    The chart is calculated directly from the active DataFrame so it does
+    not depend on a previous group_aggregate tool result.
+    """
+
+    detected = detect_column_types(df)
+    categorical_columns = (
+        detected["categorical_columns"] + detected["binary_columns"]
+    )
+
+    if group_by_column not in categorical_columns:
+        raise ValueError(
+            f"{group_by_column} is not a detected categorical or binary column."
+        )
+    if value_column not in detected["numeric_columns"]:
+        raise ValueError(f"{value_column} is not a detected numeric column.")
+    if group_by_column == value_column:
+        raise ValueError("Grouping and value columns must be different.")
+    if aggregation not in {"sum", "mean", "median", "min", "max", "count"}:
+        raise ValueError(
+            "aggregation must be sum, mean, median, min, max, or count."
+        )
+    if not isinstance(top_n, int) or isinstance(top_n, bool) or not 1 <= top_n <= 1000:
+        raise ValueError("top_n must be an integer between 1 and 1000.")
+    if not isinstance(ascending, bool):
+        raise ValueError("ascending must be a boolean.")
+
+    working = df[[group_by_column, value_column]].copy()
+    working[group_by_column] = (
+        working[group_by_column].astype("string").str.strip()
+    )
+    valid_group = (
+        working[group_by_column].notna()
+        & ~working[group_by_column].str.upper().isin(MISSING_TOKENS)
+    )
+    working = working.loc[valid_group].copy()
+    working[value_column] = pd.to_numeric(
+        working[value_column], errors="coerce"
+    )
+    working = working.dropna(subset=[value_column])
+
+    if working.empty:
+        raise ValueError("No valid grouped numeric observations are available.")
+
+    grouped = working.groupby(group_by_column, dropna=True)[value_column]
+    if aggregation == "count":
+        aggregated = grouped.count()
+    else:
+        aggregated = getattr(grouped, aggregation)()
+
+    aggregated = aggregated.sort_values(
+        ascending=ascending, kind="stable"
+    ).head(top_n)
+
+    if aggregated.empty:
+        raise ValueError("No category aggregates are available to plot.")
+
+    plot_data = aggregated.rename("aggregate_value").reset_index()
+
+    fig = px.bar(
+        plot_data,
+        x=group_by_column,
+        y="aggregate_value",
+        text="aggregate_value",
+        title=f"{aggregation.title()} {value_column} by {group_by_column}",
+        labels={
+            group_by_column: group_by_column,
+            "aggregate_value": f"{aggregation.title()} {value_column}",
+        },
+        category_orders={
+            group_by_column: plot_data[group_by_column].astype(str).tolist()
+        },
+    )
+    fig.update_traces(
+        texttemplate="%{text:,.2f}",
+        textposition="outside",
+        cliponaxis=False,
+    )
+    fig.update_layout(
+        template="plotly_white",
+        title_x=0.05,
+        xaxis_title=group_by_column,
+        yaxis_title=f"{aggregation.title()} {value_column}",
+        uniformtext_minsize=8,
+        uniformtext_mode="hide",
+    )
+    return fig
+

@@ -187,7 +187,7 @@ def test_unexecuted_tool_claim_rejected():
     raise AssertionError("Unexecuted tools must not be reported.")
 
 
-def test_failed_execution_cannot_be_success():
+def test_failed_execution_status_is_corrected_to_authoritative_status():
     response = AnalyticsResponse(
         status="success",
         summary="Analysis completed.",
@@ -195,33 +195,25 @@ def test_failed_execution_cannot_be_success():
     )
 
     context = prepare_execution_results(create_failed_report())
+    validated = validate_explanation(response, context)
 
-    try:
-        validate_explanation(response, context)
-    except ValueError:
-        return
-
-    raise AssertionError("Failed execution cannot produce success status.")
+    assert validated.status == "failed"
 
 
-def test_partial_execution_requires_partial_response():
+def test_partial_execution_status_is_corrected_to_authoritative_status():
     response = AnalyticsResponse(
         status="success",
-        summary="Analysis completed.",
+        summary="Some analysis completed.",
         tools_used=["profile_dataset"],
     )
 
     context = prepare_execution_results(create_partial_report())
+    validated = validate_explanation(response, context)
 
-    try:
-        validate_explanation(response, context)
-    except ValueError:
-        return
-
-    raise AssertionError("Partial execution requires partial status.")
+    assert validated.status == "partial"
 
 
-def test_failed_execution_requires_failed_response():
+def test_failed_execution_partial_status_is_corrected():
     response = AnalyticsResponse(
         status="partial",
         summary="Some analysis completed.",
@@ -229,13 +221,9 @@ def test_failed_execution_requires_failed_response():
     )
 
     context = prepare_execution_results(create_failed_report())
+    validated = validate_explanation(response, context)
 
-    try:
-        validate_explanation(response, context)
-    except ValueError:
-        return
-
-    raise AssertionError("Failed execution requires failed status.")
+    assert validated.status == "failed"
 
 
 # ---------------------------------------------------------

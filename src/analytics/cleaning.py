@@ -52,6 +52,61 @@ def detect_missing_values(df: pd.DataFrame) -> dict:
 
 
 
+
+def missingness_summary(df: pd.DataFrame) -> dict:
+    """Summarize row-level missingness without modifying the DataFrame.
+
+    Actual nulls (NaN/None/pd.NA) are reported separately from recognized
+    placeholder tokens such as UNKNOWN and ERROR. Complete-case counts use
+    actual nulls only, matching pandas dropna semantics.
+    """
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError("df must be a pandas DataFrame.")
+
+    total_rows, total_columns = df.shape
+    actual_mask = df.isna()
+    actual_cells = int(actual_mask.to_numpy().sum())
+    rows_with_actual_missing = int(actual_mask.any(axis=1).sum())
+    complete_rows = int((~actual_mask.any(axis=1)).sum())
+    actual_per_row = actual_mask.sum(axis=1)
+
+    placeholder_mask = pd.DataFrame(False, index=df.index, columns=df.columns)
+    for column in df.columns:
+        series = df[column]
+        placeholder_mask[column] = (
+            series.astype("string")
+            .str.strip()
+            .str.upper()
+            .isin(MISSING_TOKENS)
+            & series.notna()
+        )
+
+    effective_mask = actual_mask | placeholder_mask
+    effective_per_row = effective_mask.sum(axis=1)
+
+    def _distribution(counts: pd.Series) -> dict:
+        affected = counts[counts > 0].value_counts().sort_index()
+        return {str(int(missing_cells)): int(row_count)
+                for missing_cells, row_count in affected.items()}
+
+    return {
+        "status": "success",
+        "total_rows": int(total_rows),
+        "total_columns": int(total_columns),
+        "actual_missing_cells": actual_cells,
+        "rows_with_actual_missing": rows_with_actual_missing,
+        "complete_rows": complete_rows,
+        "rows_after_dropping_actual_missing": complete_rows,
+        "rows_removed_if_dropping_actual_missing": rows_with_actual_missing,
+        "actual_missing_cells_per_affected_row": _distribution(actual_per_row),
+        "placeholder_cells": int(placeholder_mask.to_numpy().sum()),
+        "rows_with_actual_missing_or_placeholders": int(effective_mask.any(axis=1).sum()),
+        "complete_rows_after_treating_placeholders_as_missing": int((~effective_mask.any(axis=1)).sum()),
+        "missing_or_placeholder_cells_per_affected_row": _distribution(effective_per_row),
+        "dropna_definition": "Rows are considered incomplete when at least one actual null value is present; placeholders are reported separately.",
+    }
+
+
 def normalize_missing_values(df: pd.DataFrame) -> pd.DataFrame:
     """
     Replace common missing-value placeholders with pd.NA.

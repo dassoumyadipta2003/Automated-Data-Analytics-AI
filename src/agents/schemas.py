@@ -15,12 +15,14 @@ AnalyticsToolName = Literal[
     "generate_eda_report",
     "select_statistical_tests",
     "correlation_test",
+    "target_correlation",
     "welch_t_test",
     "mann_whitney_test",
     "chi_square_test",
     "one_way_anova",
     "kruskal_wallis_test",
     "detect_missing_values",
+    "missingness_summary",
     "normalize_missing_values",
     "impute_missing_values",
     "handle_outliers",
@@ -30,6 +32,8 @@ AnalyticsToolName = Literal[
     "correlation_heatmap",
     "time_series_plot",
     "top_n_records",
+    "group_aggregate",
+    "grouped_aggregation_bar_chart",
 ]
 
 

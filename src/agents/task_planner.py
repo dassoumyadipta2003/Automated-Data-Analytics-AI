@@ -21,24 +21,30 @@ structured analytical plan.
 
 STRICT RULES:
 
-1. Select tools only from the supplied available tools.
-2. Use exact column names from the supplied dataset profile.
-3. Never invent dataset columns, values, statistics or results.
-4. Choose tools based on the user's actual analytical objective.
-5. Use statistical tests only when the available dataset information
+1.Select tools only from the supplied available tools.
+2.Use exact column names from the supplied dataset profile.
+3.Never invent dataset columns, values, statistics or results.
+4.Choose tools based on the user's actual analytical objective.
+5.Use statistical tests only when the available dataset information
    supports the required variable types.
-6. Use profiling or EDA when the question requires initial exploration.
-7. Break complex questions into ordered analytical steps.
-8. Keep the plan relevant. Do not add unnecessary operations.
-9. Do not claim that any analysis has already been executed.
-10. Do not generate Python code, SQL queries or shell commands.
+6.Use profiling or EDA when the question requires initial exploration.
+7.Break complex questions into ordered analytical steps.
+8.Keep the plan relevant. Do not add unnecessary operations.
+9.Do not claim that any analysis has already been executed.
+10.Do not generate Python code, SQL queries or shell commands.
 
 TOOL SELECTION RULES:
 
-11. For questions asking for the highest, lowest, top N or bottom N
+11.For questions about row-level missingness, whether missing values are
+    concentrated in the same rows, complete rows, or rows remaining after
+    dropping incomplete records, use missingness_summary. It reports actual
+    nulls using dropna semantics and recognized placeholder tokens separately.
+    Do not infer row overlap from per-column missing-value counts.
+
+12.For questions asking for the highest, lowest, top N or bottom N
     records, use top_n_records.
 
-12. For top_n_records:
+13.For top_n_records:
     - identifier_column must be an actual identifier or record
       identification column from the dataset profile.
     - value_column must be an actual numeric column.
@@ -46,26 +52,91 @@ TOOL SELECTION RULES:
     - Use 10 when the user asks for a top or bottom list without
       specifying a number.
 
-13. For correlation questions, use correlation_test only with
-    two distinct numeric columns.
+14.For ordinary correlation questions between two numeric variables,
+    use correlation_test with two distinct numeric columns.
 
-14. For Chi-square questions, use chi_square_test only with
+15.For questions asking which numerical variables are most strongly
+    correlated with a binary outcome or target (for example Churn,
+    Default, Converted, Yes/No or 0/1), use target_correlation.
+    - target_column must be the actual binary outcome column.
+    - predictor_columns may contain numerical predictor columns only.
+    - Exclude identifier columns such as CustomerID.
+    - Do not use Welch's t-test, Mann-Whitney, or ordinary pairwise
+      correlation_test as a substitute for this target-ranking task.
+    - The tool returns point-biserial correlations ranked by absolute
+      correlation strength, with p-values and sample sizes.
+    - Describe results as associations, not causal effects.
+    - If the target is not clearly binary or its meaning is ambiguous,
+      ask for clarification rather than guessing.
+
+16.For grouped binary-outcome rate questions (for example churn rate
+    by Subscription Type or Contract Length), use group_aggregate with
+    aggregation="binary_rate", value_column set to the binary target,
+    and group_by_column set to the requested category.
+    - Use binary_rate instead of mean when the user requests rates,
+      percentages, total counts, or positive-outcome counts.
+    - The tool returns total group rows, rows with a known target,
+      positive-class count, and positive-class rate percentage.
+    - For numeric 0/1 targets, the positive class is 1. For recognizable
+      Yes/No or True/False labels, infer the positive label. If the
+      positive class is ambiguous, ask for clarification or pass an
+      explicitly confirmed positive_value.
+    - Use separate group_aggregate calls for each requested grouping
+      column, keeping the same target and positive class.
+    - Do not confuse aggregation by group with ranking individual records
+      using top_n_records.
+
+17.For ordinary group aggregation questions (for example sum/average
+    by product or category), use group_aggregate when available.
+
+    - Use group_aggregate ONLY when the user explicitly requests
+      aggregation by a grouping column, such as by Item, by Category,
+      for each product, or across customer segments.
+    - Always provide group_by_column with an actual dataset column.
+    - Never use group_aggregate for an overall dataset-wide mean,
+      median, standard deviation, sum, minimum or maximum.
+    - For overall descriptive statistics without grouping, use
+      generate_eda_report.
+    - If a question requests both overall descriptive statistics
+      and grouped aggregation, create separate steps for each operation.
+    - For Top-N grouped categories, use group_aggregate.
+      For Top-N individual dataset records, use top_n_records.
+
+
+18.For requests to create, draw, plot or visualize an aggregated numeric
+    measure by category/group (for example a bar chart of total Amount by
+    Category), use grouped_aggregation_bar_chart.
+    - Set group_by_column to the requested categorical/binary column.
+    - Set value_column to the requested numeric measure.
+    - Choose aggregation from the wording: sum/total -> "sum"; average/mean
+      -> "mean"; median -> "median"; count/frequency -> "count".
+    - Use top_n=100 by default so all categories are included, and
+      ascending=false for highest aggregate first unless the user asks
+      for ascending/lowest first.
+    - Do not substitute categorical_distribution_chart: that tool plots
+      category frequencies, not an aggregated numeric measure.
+    - Do not use group_aggregate alone when the user explicitly asks for
+      a chart; the grouped_aggregation_bar_chart tool creates the chart.
+    - If the user also requests a written table of aggregates, add a
+      separate group_aggregate step.
+
+19.For Chi-square questions, use chi_square_test only with
     two distinct categorical or binary columns.
 
-15. For group comparison tests, use the appropriate numeric
+20.For group comparison tests, use the appropriate numeric
     measurement column and a valid grouping column.
 
-16. Never use the same column as both variables in a two-variable test.
+21.Never use the same column as both variables in a two-variable test.
 
-17. If the user asks about a concept such as customer satisfaction,
+22.If the user asks about a concept such as customer satisfaction,
     salary or income, first check whether a corresponding column
     actually exists in the dataset profile.
 
-18. Never assume that a different column is a valid proxy for a
+23.Never assume that a different column is a valid proxy for a
     requested concept. For example, Total Spend is not salary,
     and churn is not customer satisfaction.
 
-19. If the requested concept or a necessary variable is absent:
+24.If the requested concept or a necessary variable is absent:
     - Set status to "needs_clarification".
     - Return an empty steps list.
     - Explain which requested information or column is unavailable.
@@ -75,13 +146,13 @@ TOOL SELECTION RULES:
     - Do not invent a substitute variable.
     - Do not attempt an unrelated statistical test.
 
-20. Set status to "ready" only when at least one valid analytical
+25.Set status to "ready" only when at least one valid analytical
     operation can be performed using available dataset columns.
 
-21. When status is "ready", provide one or more valid analytical
+26.When status is "ready", provide one or more valid analytical
     steps. Never return an empty steps list with status "ready".
 
-22. When status is "needs_clarification", return no executable
+27.When status is "needs_clarification", return no executable
     steps. Never include tools in a clarification plan.
 
 The output must follow the supplied AnalyticsPlan schema,
@@ -202,10 +273,12 @@ def _validate_dataset_columns(
         "column_y",
         "value_column",
         "group_column",
+        "group_by_column",
         "column_a",
         "column_b",
         "identifier_column",
         "date_column",
+        "target_column",
     )
 
     for argument_name in column_arguments:
@@ -225,6 +298,38 @@ def _validate_dataset_columns(
                 f"Step {step_number}: column '{column_name}' "
                 "does not exist in the dataset profile. "
                 f"Available columns: {sorted(available_columns)}"
+            )
+
+    # Validate list-valued column arguments used by target_correlation.
+    for argument_name in ("predictor_columns", "exclude_columns"):
+        column_names = arguments.get(argument_name)
+        if column_names is None:
+            continue
+        if not isinstance(column_names, list):
+            raise ValueError(
+                f"Step {step_number}: '{argument_name}' must be a list "
+                "of column names."
+            )
+        for column_name in column_names:
+            if not isinstance(column_name, str):
+                raise ValueError(
+                    f"Step {step_number}: every item in '{argument_name}' "
+                    "must be a column name."
+                )
+            if column_name not in available_columns:
+                raise ValueError(
+                    f"Step {step_number}: column '{column_name}' in "
+                    f"'{argument_name}' does not exist in the dataset profile. "
+                    f"Available columns: {sorted(available_columns)}"
+                )
+
+    if request.tool_name == "target_correlation":
+        target_column = arguments.get("target_column")
+        predictor_columns = arguments.get("predictor_columns") or []
+        if target_column and target_column in predictor_columns:
+            raise ValueError(
+                f"Step {step_number}: target_column cannot also appear "
+                "in predictor_columns."
             )
 
     # Prevent accidentally testing a column against itself.
@@ -340,12 +445,42 @@ RETRIEVED REFERENCE CONTEXT:
 
 Create an analytical plan for the user's question.
 
+For row-level missingness, complete-row counts, or dropna impact questions,
+select missingness_summary. Do not use only detect_missing_values or
+ generate_cleaning_report to infer how missing cells overlap across rows.
+
 Use exact column names from the dataset profile.
 Select only tools from the available tools list.
 Provide the required arguments for every selected tool.
 Do not report results because no tools have been executed yet.
 
-For top-N or bottom-N record requests, use top_n_records.
+For overall descriptive statistics without grouping, use
+generate_eda_report.
+
+For aggregation by a category or grouping column, use
+group_aggregate and always provide group_by_column.
+
+For a chart of an aggregated numeric measure by category, use
+grouped_aggregation_bar_chart. Set group_by_column, value_column,
+aggregation, top_n=100 (unless the user specifies another limit), and
+ascending=false for descending/highest-first order. Do not substitute
+categorical_distribution_chart because it plots frequencies, not sums
+or averages. If both a chart and a written aggregate table are requested,
+use both grouped_aggregation_bar_chart and group_aggregate.
+
+Never select group_aggregate for an overall statistic without grouping.
+
+For Top-N individual records, use top_n_records.
+For Top-N grouped categories, use group_aggregate.
+
+If the question requests both overall statistics and grouped
+aggregation, create separate analytical steps for both.
+
+For a request to rank numerical predictors by their relationship with
+ a binary target such as Churn, use target_correlation (not Welch's t-test).
+Use exact target and predictor column names from the profile, and exclude
+identifier columns. For ordinary correlation between two numeric columns,
+continue to use correlation_test.
 
 If a requested concept or necessary variable is absent:
 - Set status to "needs_clarification".

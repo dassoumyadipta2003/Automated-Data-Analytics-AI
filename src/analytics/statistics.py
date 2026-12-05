@@ -344,6 +344,8 @@ def independent_t_test(
             "group_b": str(group_b),
             "group_a_mean": float(group1.mean()),
             "group_b_mean": float(group2.mean()),
+            "group_a_sample_size": int(len(group1)),
+            "group_b_sample_size": int(len(group2)),
             "cohens_d": cohens_d,
             "effect_strength": _effect_strength(cohens_d),
             "warnings": warnings,
@@ -649,3 +651,159 @@ def kruskal_wallis_test(
             "warnings": warnings,
         }
     )
+
+
+# --------------------------------------------------
+# 8. BINARY-TARGET CORRELATION (POINT-BISERIAL)
+# --------------------------------------------------
+
+def target_correlation(
+    df,
+    target_column,
+    predictor_columns=None,
+    exclude_columns=None,
+    alpha=DEFAULT_ALPHA,
+):
+    """Rank numeric predictors by point-biserial correlation with a binary target.
+
+    The target must contain exactly two observed classes. Each predictor is
+    analysed on its own complete-case sample, so sample sizes may differ.
+    When predictor_columns is omitted, all numeric columns except the target
+    and explicitly excluded columns are considered.
+    """
+    _validate_columns(df, [target_column])
+    _validate_alpha(alpha)
+
+    if predictor_columns is not None and not isinstance(
+        predictor_columns, (list, tuple, set)
+    ):
+        raise TypeError("predictor_columns must be a list, tuple, set, or None.")
+
+    if exclude_columns is not None and not isinstance(
+        exclude_columns, (list, tuple, set)
+    ):
+        raise TypeError("exclude_columns must be a list, tuple, set, or None.")
+
+    excluded = set(exclude_columns or [])
+    excluded.add(target_column)
+
+    if predictor_columns is None:
+        candidates = [
+            column for column in df.select_dtypes(include=[np.number]).columns
+            if column not in excluded
+        ]
+    else:
+        candidates = list(dict.fromkeys(predictor_columns))
+        unknown = [column for column in candidates if column not in df.columns]
+        if unknown:
+            raise ValueError(f"Predictor columns do not exist: {unknown}")
+        candidates = [column for column in candidates if column not in excluded]
+
+    if not candidates:
+        raise ValueError("No eligible numerical predictor columns were found.")
+
+    target = df[target_column]
+    valid_target = target.dropna()
+    classes = list(pd.unique(valid_target))
+
+    if len(classes) != 2:
+        raise ValueError(
+            f"Target '{target_column}' must contain exactly 2 observed classes; "
+            f"found {len(classes)}."
+        )
+
+    # Sort homogeneous labels for a stable, documented 0/1 encoding.
+    try:
+        classes = sorted(classes)
+    except TypeError:
+        classes = sorted(classes, key=lambda value: str(value))
+
+    encoded_target = target.map({classes[0]: 0, classes[1]: 1})
+    results = []
+    skipped = []
+
+    for column in candidates:
+        numeric_predictor = pd.to_numeric(df[column], errors="coerce")
+        paired = pd.DataFrame({
+            "predictor": numeric_predictor,
+            "target": encoded_target,
+        }).replace([np.inf, -np.inf], np.nan).dropna()
+
+        if len(paired) < 3:
+            skipped.append({
+                "column": column,
+                "reason": f"Only {len(paired)} paired valid observations; at least 3 required.",
+            })
+            continue
+
+        if paired["predictor"].nunique() < 2:
+            skipped.append({
+                "column": column,
+                "reason": "Predictor is constant in the valid sample.",
+            })
+            continue
+
+        if paired["target"].nunique() != 2:
+            skipped.append({
+                "column": column,
+                "reason": "Only one target class remains after removing missing values.",
+            })
+            continue
+
+        coefficient, p_value = stats.pointbiserialr(
+            paired["target"].to_numpy(dtype=float),
+            paired["predictor"].to_numpy(dtype=float),
+        )
+
+        if not np.isfinite(coefficient) or not np.isfinite(p_value):
+            skipped.append({
+                "column": column,
+                "reason": "Correlation was undefined for this predictor.",
+            })
+            continue
+
+        results.append({
+            "predictor": column,
+            "target": target_column,
+            "correlation": float(coefficient),
+            "absolute_correlation": abs(float(coefficient)),
+            "p_value": float(p_value),
+            "significant": bool(p_value < alpha),
+            "sample_size": int(len(paired)),
+            "correlation_strength": (
+                "positive" if coefficient > 0
+                else "negative" if coefficient < 0
+                else "none"
+            ),
+            "effect_strength": _effect_strength(coefficient),
+        })
+
+    if not results:
+        raise ValueError(
+            "No eligible predictors could be correlated with the binary target. "
+            "Check predictor types, missing values and constant columns."
+        )
+
+    results.sort(key=lambda item: item["absolute_correlation"], reverse=True)
+
+    return {
+        "test": "Point-biserial correlation against binary target",
+        "target_column": target_column,
+        "target_encoding": {
+            "0": str(classes[0]),
+            "1": str(classes[1]),
+        },
+        "method": "point-biserial",
+        "alpha": float(alpha),
+        "predictor_count": len(results),
+        "results": results,
+        "skipped_predictors": skipped,
+        "interpretation": (
+            "Predictors are ranked by absolute point-biserial correlation. "
+            "The sign indicates direction relative to the encoded target; "
+            "correlation does not establish causation."
+        ),
+        "warnings": _sample_warnings(
+            min(item["sample_size"] for item in results), minimum=30
+        ),
+    }

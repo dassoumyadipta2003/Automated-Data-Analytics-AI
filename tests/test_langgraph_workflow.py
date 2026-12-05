@@ -1,80 +1,72 @@
 
-"""Tests for LangGraph conditional routing."""
+"""Tests for the current integrated LangGraph analytics workflow."""
 
-from langchain_core.messages import AIMessage
-from langchain_core.runnables import RunnableLambda
+import pytest
 
-from src.agents.state import create_initial_state
-from src.agents.workflow import (
-    create_analytics_graph,
-    classify_question
-)
+from src.agents.workflow import create_analytics_graph, make_serializable
 
 
-def main():
+class DummyVectorStore:
+    """Placeholder vector store for graph-construction tests."""
 
-    print("\n" + "=" * 60)
-    print("LANGGRAPH CONDITIONAL ROUTING VALIDATION")
-    print("=" * 60)
 
-    # Test 1: Question classification.
-    test_questions = {
-        "Is age correlated with spending?": "statistics",
-        "Show me the distribution of customer ages.": "eda",
-        "How many missing values are there?": "profiling",
-        "Clean the missing values in my dataset.": "cleaning",
-        "What can you do?": "general"
+def test_create_analytics_graph_compiles():
+    graph = create_analytics_graph(
+        llm=object(),
+        vector_store=DummyVectorStore(),
+    )
+
+    assert graph is not None
+    assert graph.get_graph() is not None
+
+
+def test_graph_contains_expected_workflow_nodes():
+    graph = create_analytics_graph(
+        llm=object(),
+        vector_store=DummyVectorStore(),
+    )
+
+    nodes = set(graph.get_graph().nodes)
+
+    expected_nodes = {
+        "load_dataset",
+        "profile_dataset",
+        "retrieve_context",
+        "execute_analysis",
+        "explain_results",
+        "finalize_response",
     }
 
-    for question, expected_type in test_questions.items():
+    assert expected_nodes.issubset(nodes)
 
-        actual_type = classify_question(question)
 
-        assert actual_type == expected_type, (
-            f"Expected {expected_type}, got {actual_type}"
+def test_workflow_requires_llm():
+    with pytest.raises(ValueError, match="LLM instance is required"):
+        create_analytics_graph(
+            llm=None,
+            vector_store=DummyVectorStore(),
         )
 
-    print("Question classification: PASS")
 
-    # Test 2: Create a mocked LLM.
-    def mock_llm(prompt_value):
-
-        return AIMessage(
-            content="The user's question has been interpreted."
+@pytest.mark.parametrize("top_k", [0, -1, 1.5, True, "4"])
+def test_workflow_rejects_invalid_top_k(top_k):
+    with pytest.raises(ValueError, match="top_k"):
+        create_analytics_graph(
+            llm=object(),
+            vector_store=DummyVectorStore(),
+            top_k=top_k,
         )
 
-    fake_llm = RunnableLambda(mock_llm)
 
-    # Test 3: Build the graph.
-    graph = create_analytics_graph(fake_llm)
+def test_make_serializable_handles_numpy_values():
+    import numpy as np
 
-    print("Conditional graph compilation: PASS")
+    result = make_serializable({
+        "number": np.int64(10),
+        "array": np.array([1, 2, 3]),
+    })
 
-    # Test 4: Verify all workflow routes.
-    for question, expected_type in test_questions.items():
-
-        initial_state = create_initial_state(
-            user_question=question,
-            dataset_path="data/sample/customer_churn.csv"
-        )
-
-        result = graph.invoke(initial_state)
-
-        assert result["analysis_type"] == expected_type
-        assert result["analysis_status"] == "planned"
-        assert result["final_response"]
-
-        assert expected_type in result["final_response"]
-
-    print("EDA routing: PASS")
-    print("Statistical routing: PASS")
-    print("Profiling routing: PASS")
-    print("Cleaning routing: PASS")
-    print("General assistance routing: PASS")
-
-    print("\nCONDITIONAL ROUTING: SUCCESS")
-    print("=" * 60)
-
-
-if __name__ == "__main__":
-    main()
+    assert result == {
+        "number": 10,
+        "array": [1, 2, 3],
+    }

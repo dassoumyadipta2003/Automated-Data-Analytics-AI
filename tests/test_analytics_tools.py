@@ -33,7 +33,7 @@ def get_tools():
 def test_tool_creation():
     _, tools = get_tools()
 
-    assert len(tools) == 19
+    assert len(tools) == 23
 
     expected_tools = {
         "profile_dataset",
@@ -55,6 +55,10 @@ def test_tool_creation():
         "correlation_heatmap",
         "time_series_plot",
         "top_n_records",
+        "group_aggregate",
+         "target_correlation",
+         "missingness_summary",
+         "grouped_aggregation_bar_chart",
     }
 
     assert set(tools.keys()) == expected_tools
@@ -301,3 +305,60 @@ if __name__ == "__main__":
 
     if failed:
         raise SystemExit(1)
+
+
+def test_group_aggregate_sums_revenue_by_product():
+    df = pd.DataFrame({
+        "ItemPurchased": ["Shoes", "Hat", "Shoes", "Bag", "Hat", "Shoes"],
+        "Amount": [100, 30, 50, 80, 20, 25],
+    })
+    tools = {tool.name: tool for tool in create_analytics_tools(df)}
+
+    result = tools["group_aggregate"].invoke({
+        "group_by_column": "ItemPurchased",
+        "value_column": "Amount",
+        "aggregation": "sum",
+        "top_n": 10,
+        "ascending": False,
+    })
+
+    assert result["status"] == "success"
+    assert result["records"] == [
+        {"ItemPurchased": "Shoes", "sum_Amount": 175.0},
+        {"ItemPurchased": "Bag", "sum_Amount": 80.0},
+        {"ItemPurchased": "Hat", "sum_Amount": 50.0},
+    ]
+
+
+def test_group_aggregate_returns_bottom_groups_when_ascending():
+    df = pd.DataFrame({"Category": ["A", "B", "A", "C"], "Sales": [5, 2, 3, 1]})
+    tools = {tool.name: tool for tool in create_analytics_tools(df)}
+
+    result = tools["group_aggregate"].invoke({
+        "group_by_column": "Category",
+        "value_column": "Sales",
+        "aggregation": "sum",
+        "top_n": 2,
+        "ascending": True,
+    })
+
+    assert result["records"] == [
+        {"Category": "C", "sum_Sales": 1.0},
+        {"Category": "B", "sum_Sales": 2.0},
+    ]
+
+
+def test_group_aggregate_rejects_non_numeric_measure():
+    df = pd.DataFrame({"Category": ["A", "B"], "Amount": ["bad", "unknown"]})
+    tools = {tool.name: tool for tool in create_analytics_tools(df)}
+
+    try:
+        tools["group_aggregate"].invoke({
+            "group_by_column": "Category",
+            "value_column": "Amount",
+            "aggregation": "sum",
+        })
+    except Exception as error:
+        assert "No valid grouped observations" in str(error)
+    else:
+        raise AssertionError("Expected invalid numeric measure to be rejected")
