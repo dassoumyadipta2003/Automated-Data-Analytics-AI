@@ -1,7 +1,13 @@
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    ConfigDict,
+    field_validator,
+    model_validator,
+)
 
 
 AnalyticsToolName = Literal[
@@ -23,6 +29,7 @@ AnalyticsToolName = Literal[
     "categorical_distribution_chart",
     "correlation_heatmap",
     "time_series_plot",
+    "top_n_records",
 ]
 
 
@@ -54,9 +61,18 @@ class AnalyticsToolRequest(BaseModel):
 
 
 class AnalyticsPlan(BaseModel):
-    """Structured analytical plan for a user's question."""
+    """Structured analytical plan or clarification outcome."""
 
     model_config = ConfigDict(extra="forbid")
+
+    status: Literal["ready", "needs_clarification"] = Field(
+        default="ready",
+        description=(
+            "Use ready when executable analytical steps are available. "
+            "Use needs_clarification when the requested analysis cannot "
+            "be performed with the available dataset."
+        ),
+    )
 
     objective: str = Field(
         min_length=1,
@@ -64,14 +80,34 @@ class AnalyticsPlan(BaseModel):
     )
 
     steps: list[AnalyticsToolRequest] = Field(
-        min_length=1,
-        description="Ordered list of approved analytics tool requests."
+        default_factory=list,
+        description=(
+            "Ordered analytical tool requests. Must be non-empty when "
+            "status is ready, and empty when clarification is needed."
+        ),
     )
 
     explanation: str = Field(
         min_length=1,
-        description="Brief explanation of the proposed analytical approach."
+        description=(
+            "Explain the analytical approach or why clarification "
+            "is required."
+        ),
     )
+
+    @model_validator(mode="after")
+    def validate_plan_status(self):
+        if self.status == "ready" and not self.steps:
+            raise ValueError(
+                "A ready analytical plan must contain at least one step."
+            )
+
+        if self.status == "needs_clarification" and self.steps:
+            raise ValueError(
+                "A clarification outcome must not contain executable steps."
+            )
+
+        return self
 
 
 class AnalysisFinding(BaseModel):

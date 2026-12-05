@@ -33,7 +33,7 @@ def get_tools():
 def test_tool_creation():
     _, tools = get_tools()
 
-    assert len(tools) == 18
+    assert len(tools) == 19
 
     expected_tools = {
         "profile_dataset",
@@ -54,6 +54,7 @@ def test_tool_creation():
         "categorical_distribution_chart",
         "correlation_heatmap",
         "time_series_plot",
+        "top_n_records",
     }
 
     assert set(tools.keys()) == expected_tools

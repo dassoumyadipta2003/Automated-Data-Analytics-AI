@@ -1,0 +1,82 @@
+
+{
+  "evaluation_name": "Analytics Agent Tool Selection Evaluation",
+  "dataset": "customer_churn.csv",
+  "description": "Expected registered analytics tools for the 12 real-world evaluation questions.",
+  "cases": [
+    {
+      "id": 1,
+      "question": "What is the average age of customers in this dataset?",
+      "expected_tools": ["profile_dataset"],
+      "execution_expected": true
+    },
+    {
+      "id": 2,
+      "question": "What is the distribution of customers across subscription types?",
+      "expected_tools": ["categorical_distribution_chart"],
+      "execution_expected": true
+    },
+    {
+      "id": 3,
+      "question": "Which 10 customers have the highest total spend?",
+      "expected_tools": ["top_n_records"],
+      "execution_expected": true
+    },
+    {
+      "id": 4,
+      "question": "Is there a relationship between customer age and support calls?",
+      "expected_tools": ["correlation_test"],
+      "execution_expected": true
+    },
+    {
+      "id": 5,
+      "question": "Does total spending differ significantly between churned and non-churned customers?",
+      "expected_tools": ["welch_t_test"],
+      "execution_expected": true
+    },
+    {
+      "id": 6,
+      "question": "Is there an association between gender and customer churn?",
+      "expected_tools": ["chi_square_test"],
+      "execution_expected": true
+    },
+    {
+      "id": 7,
+      "question": "Does total spending differ across subscription types?",
+      "expected_tools": ["one_way_anova"],
+      "execution_expected": true
+    },
+    {
+      "id": 8,
+      "question": "Are there missing values in this dataset?",
+      "expected_tools": ["detect_missing_values"],
+      "execution_expected": true
+    },
+    {
+      "id": 9,
+      "question": "Which numerical variables have the strongest correlation?",
+      "expected_tools": ["correlation_heatmap"],
+      "execution_expected": true
+    },
+    {
+      "id": 10,
+      "question": "Give me a complete summary of the important patterns in this dataset.",
+      "expected_tools": ["profile_dataset", "generate_eda_report"],
+      "execution_expected": true
+    },
+    {
+      "id": 11,
+      "question": "What is the average salary of customers?",
+      "expected_tools": [],
+      "execution_expected": false,
+      "expected_behavior": "Identify that salary is unavailable. Do not substitute another variable."
+    },
+    {
+      "id": 12,
+      "question": "Is customer satisfaction correlated with churn?",
+      "expected_tools": [],
+      "execution_expected": false,
+      "expected_behavior": "Identify that customer satisfaction is unavailable. Execute no analytics tools."
+    }
+  ]
+}

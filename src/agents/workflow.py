@@ -6,6 +6,7 @@ Only serializable information is stored in the graph state.
 """
 
 import hashlib
+import numpy as np
 from pathlib import Path
 
 from langchain_core.messages import HumanMessage, AIMessage
@@ -31,6 +32,30 @@ from src.rag.retrieval import (
 )
 
 from src.rag.vector_store import create_vector_store
+
+
+def make_serializable(value):
+    """Convert NumPy values into native Python values for LangGraph."""
+
+    if isinstance(value, np.generic):
+        return value.item()
+
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+
+    if isinstance(value, dict):
+        return {
+            key: make_serializable(item)
+            for key, item in value.items()
+        }
+
+    if isinstance(value, (list, tuple)):
+        return [make_serializable(item) for item in value]
+
+    if isinstance(value, set):
+        return [make_serializable(item) for item in value]
+
+    return value
 
 
 def create_analytics_graph(
@@ -121,10 +146,12 @@ def create_analytics_graph(
     # NODE 2: PROFILE DATASET
     # ---------------------------------------------------------
 
+
     def profile_dataset_node(state: AnalyticsAgentState):
         dataframe = get_dataset(state)
 
         profile = profile_dataset(dataframe)
+        profile = make_serializable(profile)
 
         return {
             "dataset_profile": profile,

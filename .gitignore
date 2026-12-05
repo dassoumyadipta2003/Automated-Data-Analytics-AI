@@ -19,3 +19,13 @@ reports/
 
 # Jupyter
 .ipynb_checkpoints/
+data/uploads/
+logs/
+# Secrets and local configuration
+.env.*
+!.env.example
+
+# Evaluation output
+evaluation_results/
+
+data/vector_db/

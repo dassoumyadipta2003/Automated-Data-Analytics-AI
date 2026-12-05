@@ -1,6 +1,8 @@
 
 import tempfile
 
+import pytest
+
 from langchain_core.documents import Document
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
@@ -52,6 +54,22 @@ def sample_documents():
             },
         ),
     ]
+
+
+@pytest.fixture
+def store():
+    with tempfile.TemporaryDirectory() as temp_dir:
+        vector_store = create_vector_store(
+            collection_name="test_retrieval",
+            persist_directory=temp_dir,
+        )
+
+        vector_store.add_documents(sample_documents())
+
+        try:
+            yield vector_store
+        finally:
+            vector_store.close()
 
 
 def create_mock_llm(captured_prompts):
@@ -191,70 +209,24 @@ def test_complete_rag_pipeline(store):
 
 
 def test_invalid_inputs(store):
-    try:
+    with pytest.raises(ValueError):
         retrieve_relevant_documents(
             vector_store=store,
             query="",
         )
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("Empty retrieval query should fail.")
 
-    try:
+    with pytest.raises(TypeError):
         format_retrieved_context(["invalid document"])
-    except TypeError:
-        pass
-    else:
-        raise AssertionError("Invalid document type should fail.")
 
     captured_prompts = []
     mock_llm = create_mock_llm(captured_prompts)
 
-    try:
+    with pytest.raises(ValueError):
         generate_rag_response(
             llm=mock_llm,
             question="",
             documents=[],
         )
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("Empty user question should fail.")
 
     print("Invalid input handling: PASS")
 
-
-def main():
-    print("\n========== RAG RETRIEVAL TEST ==========\n")
-
-    store = None
-
-    with tempfile.TemporaryDirectory() as temp_dir:
-        try:
-            store = create_vector_store(
-                collection_name="test_retrieval",
-                persist_directory=temp_dir,
-            )
-
-            store.add_documents(sample_documents())
-
-            test_semantic_retrieval(store)
-            test_dataset_filtering(store)
-            test_context_formatting()
-            test_empty_context()
-            test_rag_chain_context_injection()
-            test_rag_response_generation()
-            test_complete_rag_pipeline(store)
-            test_invalid_inputs(store)
-
-        finally:
-            if store is not None:
-                store.close()
-
-    print("\nRAG RETRIEVAL: SUCCESS")
-
-
-if __name__ == "__main__":
-    main()
-    

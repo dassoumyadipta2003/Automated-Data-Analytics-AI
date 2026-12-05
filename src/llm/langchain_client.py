@@ -9,15 +9,13 @@ class LangChainClient:
     """Reusable LangChain interface for OpenAI models."""
 
     def __init__(self):
-
         config = get_llm_config()
 
         self.model_name = config["model"]
 
         self.llm = ChatOpenAI(
             model=self.model_name,
-            api_key=config["api_key"],
-            temperature=0
+            api_key=config["api_key"]
         )
 
     def generate_response(
@@ -27,10 +25,10 @@ class LangChainClient:
     ) -> str:
         """Generate a response using LangChain."""
 
-        if not system_prompt.strip():
+        if not isinstance(system_prompt, str) or not system_prompt.strip():
             raise ValueError("System prompt cannot be empty.")
 
-        if not user_prompt.strip():
+        if not isinstance(user_prompt, str) or not user_prompt.strip():
             raise ValueError("User prompt cannot be empty.")
 
         messages = [
@@ -43,7 +41,9 @@ class LangChainClient:
         content = response.content
 
         if not isinstance(content, str) or not content.strip():
-            raise ValueError("LangChain returned an empty or invalid response.")
+            raise ValueError(
+                "LangChain returned an empty or invalid response."
+            )
 
         return content.strip()
 

@@ -137,14 +137,35 @@ def generate_analysis_explanation(
     """
     Generate a structured natural-language explanation
     grounded in the actual Python execution report.
-    """
 
-    if llm is None:
-        raise ValueError("An LLM instance is required.")
+    Unsupported requests are handled deterministically without
+    invoking the explanation LLM.
+    """
 
     if not isinstance(execution_report, dict):
         raise TypeError("Execution report must be a dictionary.")
 
+    # Handle unavailable dataset variables directly.
+    # No analytics tools succeeded or need to be executed.
+    if execution_report.get("status") == "needs_clarification":
+        explanation = execution_report.get(
+            "explanation",
+            "The requested analysis is not supported "
+            "by the available dataset.",
+        )
+
+        return AnalyticsResponse(
+            status="failed",
+            summary=explanation,
+            findings=[],
+            limitations=[
+                "The required variable is not available in the dataset.",
+                "No analytics tools were executed.",
+            ],
+            tools_used=[],
+        )
+
+    # Prepare the actual Python execution results.
     execution_context = prepare_execution_results(execution_report)
 
     # Do not ask the LLM to invent an explanation when nothing succeeded.
@@ -158,6 +179,9 @@ def generate_analysis_explanation(
             ],
             tools_used=[],
         )
+
+    if llm is None:
+        raise ValueError("An LLM instance is required.")
 
     structured_llm = create_structured_response_generator(llm)
 

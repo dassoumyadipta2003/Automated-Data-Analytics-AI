@@ -1,5 +1,7 @@
 
 import json
+import logging
+import time
 from typing import Any
 
 from src.agents.schemas import (
@@ -17,6 +19,9 @@ from src.agents.tool_safety import (
     check_tool_permission,
     validate_registered_tool,
 )
+
+
+logger = logging.getLogger("analytics_agent.execution")
 
 
 def serialize_result(result: Any) -> Any:
@@ -41,6 +46,7 @@ def build_tool_registry(tools: list) -> dict:
 
         registry[tool.name] = tool
 
+    logger.info("Built analytics tool registry: %d tools", len(registry))
     return registry
 
 
@@ -56,30 +62,35 @@ def execute_tool_request(
             "request must be an AnalyticsToolRequest instance."
         )
 
-    if request.tool_name not in registry:
+    tool_name = request.tool_name
+
+    if tool_name not in registry:
+        logger.warning("Tool rejected: %s is not registered", tool_name)
         return {
-            "tool_name": request.tool_name,
+            "tool_name": tool_name,
             "status": "rejected",
             "reasoning": request.reasoning,
             "result": None,
-            "error": f"Tool '{request.tool_name}' is not registered.",
+            "error": f"Tool '{tool_name}' is not registered.",
         }
 
-    # Check permission before execution.
     if not check_tool_permission(
-        request.tool_name,
+        tool_name,
         approved_mutating_tools,
     ):
+        logger.warning("Tool approval required: %s", tool_name)
         return {
-            "tool_name": request.tool_name,
+            "tool_name": tool_name,
             "status": "approval_required",
             "reasoning": request.reasoning,
             "result": None,
             "error": (
-                f"Tool '{request.tool_name}' modifies the working dataset "
+                f"Tool '{tool_name}' modifies the working dataset "
                 "and requires explicit approval."
             ),
         }
+
+    start_time = time.perf_counter()
 
     try:
         validated = validate_tool_request(
@@ -89,7 +100,6 @@ def execute_tool_request(
 
         tool = validated["tool"]
 
-        # Validate arguments against the tool's Pydantic schema.
         arguments = validate_tool_arguments(
             tool,
             validated["arguments"],
@@ -97,21 +107,43 @@ def execute_tool_request(
 
         result = tool.invoke(arguments)
 
+        duration_ms = round(
+            (time.perf_counter() - start_time) * 1000, 2
+        )
+
+        logger.info(
+            "Tool execution successful: %s | duration_ms=%.2f",
+            tool_name,
+            duration_ms,
+        )
+
         return {
-            "tool_name": request.tool_name,
+            "tool_name": tool_name,
             "status": "success",
             "reasoning": request.reasoning,
             "result": serialize_result(result),
             "error": None,
+            "duration_ms": duration_ms,
         }
 
     except Exception as error:
+        duration_ms = round(
+            (time.perf_counter() - start_time) * 1000, 2
+        )
+
+        logger.exception(
+            "Tool execution failed: %s | duration_ms=%.2f",
+            tool_name,
+            duration_ms,
+        )
+
         return {
-            "tool_name": request.tool_name,
+            "tool_name": tool_name,
             "status": "failed",
             "reasoning": request.reasoning,
             "result": None,
             "error": str(error),
+            "duration_ms": duration_ms,
         }
 
 
@@ -133,11 +165,20 @@ def execute_analytics_plan(
     if not tools:
         raise ValueError("At least one analytics tool is required.")
 
+    plan_start_time = time.perf_counter()
+
     registry = build_tool_registry(tools)
 
     execution_results = []
 
     for step_number, request in enumerate(plan.steps, start=1):
+        logger.info(
+            "Executing analytics plan step %d/%d: %s",
+            step_number,
+            len(plan.steps),
+            request.tool_name,
+        )
+
         result = execute_tool_request(
             request,
             registry,
@@ -174,6 +215,22 @@ def execute_analytics_plan(
     else:
         overall_status = "failed"
 
+    total_duration_ms = round(
+        (time.perf_counter() - plan_start_time) * 1000, 2
+    )
+
+    logger.info(
+        "Analytics plan completed | status=%s | successful=%d | "
+        "failed=%d | rejected=%d | approval_required=%d | "
+        "duration_ms=%.2f",
+        overall_status,
+        len(successful),
+        len(failed),
+        len(rejected),
+        len(approval_required),
+        total_duration_ms,
+    )
+
     return {
         "status": overall_status,
         "objective": plan.objective,
@@ -186,6 +243,7 @@ def execute_analytics_plan(
         "executed_tools": [
             item["tool_name"] for item in successful
         ],
+        "total_duration_ms": total_duration_ms,
         "results": execution_results,
     }
 

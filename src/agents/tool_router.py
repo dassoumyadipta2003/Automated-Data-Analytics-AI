@@ -17,16 +17,8 @@ def route_analytics_question(
     approved_mutating_tools: set[str] | None = None,
 ) -> dict:
     """
-    Convert a natural-language question into a validated plan,
-    then route each planned operation to its registered analytics tool.
-
-    Flow:
-        User question
-            -> Task planner
-            -> Validated AnalyticsPlan
-            -> Tool registry
-            -> Tool execution
-            -> Execution report
+    Convert a natural-language question into a validated analytical plan,
+    then route planned operations to their registered analytics tools.
 
     The LLM selects tools, while Python executes the actual operations.
     """
@@ -52,7 +44,36 @@ def route_analytics_question(
         retrieved_context=retrieved_context,
     )
 
-    # Step 2: Execute the plan using approved Python tools.
+    # Step 2: Handle requests that cannot be answered
+    # because the required dataset variable is unavailable.
+    if plan.status == "needs_clarification":
+        explanation = (
+            plan.explanation
+            or "The requested analysis cannot be performed "
+               "because the required variable is unavailable."
+        )
+
+        execution_report = {
+            "status": "needs_clarification",
+            "objective": plan.objective,
+            "explanation": explanation,
+            "results": [],
+            "executed_tools": [],
+            "total_steps": 0,
+            "successful_steps": 0,
+            "failed_steps": 0,
+            "rejected_steps": 0,
+            "approval_required_steps": 0,
+        }
+
+        return {
+            "question": question,
+            "plan": plan.model_dump(),
+            "routing_status": "needs_clarification",
+            "execution_report": execution_report,
+        }
+
+    # Step 3: Execute a valid analytical plan using Python tools.
     execution_report = execute_analytics_plan(
         plan=plan,
         tools=list(registry.values()),

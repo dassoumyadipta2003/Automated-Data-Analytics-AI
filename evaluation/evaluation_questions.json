@@ -1,0 +1,272 @@
+
+{
+  "project": "Automated Data Analytics & Statistical AI Chatbot",
+  "dataset": "customer_churn.csv",
+  "dataset_shape": {
+    "rows": 440833,
+    "columns": 12
+  },
+  "evaluation_type": "real_llm_streamlit",
+  "evaluation_scope": [
+    "natural_language_understanding",
+    "tool_selection",
+    "analytical_correctness",
+    "result_grounding",
+    "missing_variable_handling",
+    "visualization_generation",
+    "error_handling"
+  ],
+  "questions": [
+    {
+      "id": 1,
+      "question": "What is the average age of customers in this dataset?",
+      "category": "descriptive_statistics",
+      "expected_behavior": "Calculate descriptive statistics for the Age column and report the mean, with relevant context about missing values.",
+      "expected_tools": ["descriptive_statistics"],
+      "observed_result": {
+        "mean_age": 39.373,
+        "valid_observations": 440832,
+        "missing_values": 1
+      },
+      "initial_status": "pass",
+      "final_status": "pass",
+      "notes": "Correctly calculated the average age and disclosed the missing Age value."
+    },
+    {
+      "id": 2,
+      "question": "What is the distribution of customers across subscription types?",
+      "category": "categorical_distribution",
+      "expected_behavior": "Calculate the frequency and proportion of each subscription type and present the distribution clearly.",
+      "expected_tools": ["categorical_distribution"],
+      "observed_result": {
+        "counts": {
+          "Standard": 149128,
+          "Premium": 148678,
+          "Basic": 143026
+        },
+        "visualization_generated": true,
+        "limitation": "The LLM could not reliably extract exact frequencies from the Plotly JSON binary payload."
+      },
+      "initial_status": "partial",
+      "final_status": "partial",
+      "notes": "The distribution chart was generated, but exact frequencies were not reliably included in the natural-language explanation. Counts are recorded from the dataset EDA results."
+    },
+    {
+      "id": 3,
+      "question": "Which 10 customers have the highest total spend?",
+      "category": "top_n_ranking",
+      "expected_behavior": "Identify the ten customer records with the highest Total Spend, return their identifiers and values, and handle ties transparently.",
+      "expected_tools": ["top_n_records"],
+      "observed_result": {
+        "ranking_column": "Total Spend",
+        "identifier_column": "CustomerID",
+        "requested_records": 10,
+        "returned_records": 10,
+        "highest_total_spend": 1000.0,
+        "all_returned_values_equal": true,
+        "ties_exist": true,
+        "sample_customer_ids": [
+          126530,
+          78289,
+          191214,
+          200782,
+          202615,
+          202855,
+          20130,
+          24832,
+          192243,
+          115850
+        ]
+      },
+      "initial_status": "fail",
+      "final_status": "pass",
+      "fix_implemented": "Implemented and registered the top_n_records analytics tool. Added local tests for the tool and the real dataset.",
+      "notes": "The real Streamlit retest successfully returned ten customers. Multiple customers share the maximum spend, so tie handling and deterministic ordering remain possible improvements."
+    },
+    {
+      "id": 4,
+      "question": "Is there a relationship between customer age and support calls?",
+      "category": "correlation_analysis",
+      "expected_behavior": "Evaluate the relationship between Age and Support Calls, report the correlation coefficient and significance, and interpret the association without claiming causation.",
+      "expected_tools": ["correlation_test"],
+      "observed_result": {
+        "method": "Spearman correlation",
+        "correlation": 0.1686,
+        "p_value": 0.0,
+        "sample_size": 440832,
+        "interpretation": "Small positive association"
+      },
+      "initial_status": "pass",
+      "final_status": "pass",
+      "notes": "Correctly identified a small positive association and avoided causal claims."
+    },
+    {
+      "id": 5,
+      "question": "Does total spending differ significantly between churned and non-churned customers?",
+      "category": "hypothesis_testing",
+      "expected_behavior": "Compare Total Spend between the two Churn groups using an appropriate independent-samples test. Report group statistics, significance and effect size.",
+      "expected_tools": ["welch_t_test"],
+      "observed_result": {
+        "method": "Welch independent t-test",
+        "test_statistic": 338.91,
+        "p_value": 0.0,
+        "mean_spend_churn_0": 749.95,
+        "mean_spend_churn_1": 541.29,
+        "cohens_d": 0.993,
+        "effect_size_interpretation": "Large"
+      },
+      "initial_status": "pass",
+      "final_status": "pass",
+      "notes": "Correctly compared spending across churn groups and reported a large effect. The displayed p-value of 0.0 represents a value below the displayed precision, not a mathematically exact zero."
+    },
+    {
+      "id": 6,
+      "question": "Is there an association between gender and customer churn?",
+      "category": "categorical_association",
+      "expected_behavior": "Use a chi-square test of independence to assess the association between Gender and Churn. Report the test statistic, degrees of freedom, significance and effect size.",
+      "expected_tools": ["chi_square_test"],
+      "observed_result": {
+        "method": "Chi-square test of independence",
+        "chi_square": 13560.73,
+        "degrees_of_freedom": 1,
+        "p_value": 0.0,
+        "sample_size": 440832,
+        "cramers_v": 0.1754,
+        "effect_size_interpretation": "Small"
+      },
+      "initial_status": "pass",
+      "final_status": "pass",
+      "notes": "Correctly identified an association and reported a small effect size. The result does not establish causation."
+    },
+    {
+      "id": 7,
+      "question": "Does total spending differ across subscription types?",
+      "category": "multiple_group_comparison",
+      "expected_behavior": "Compare Total Spend across subscription categories using an appropriate group comparison test. Explain statistical significance and practical effect size.",
+      "expected_tools": ["anova_test"],
+      "observed_result": {
+        "method": "One-way ANOVA",
+        "f_statistic": 15.8371,
+        "p_value": 1.325e-7,
+        "eta_squared": 0.00007185,
+        "effect_size_interpretation": "Negligible"
+      },
+      "initial_status": "pass",
+      "final_status": "pass",
+      "notes": "Correctly distinguished statistical significance from practical significance. No post-hoc group comparisons were reported."
+    },
+    {
+      "id": 8,
+      "question": "Are there missing values in this dataset?",
+      "category": "data_quality",
+      "expected_behavior": "Inspect missing values across all dataset columns and report their counts.",
+      "expected_tools": ["missing_value_analysis"],
+      "observed_result": {
+        "missing_values_per_column": 1,
+        "columns_with_missing_values": 12,
+        "total_missing_values": 12,
+        "placeholder_values": "No placeholders reported in the tested dataset profile"
+      },
+      "initial_status": "pass",
+      "final_status": "pass",
+      "notes": "Correctly identified one missing value in each of the twelve columns."
+    },
+    {
+      "id": 9,
+      "question": "Which numerical variables have the strongest correlation?",
+      "category": "correlation_analysis",
+      "expected_behavior": "Calculate the numerical correlation matrix, identify the strongest variable pairs by absolute correlation strength, and report their coefficients and directions.",
+      "expected_tools": ["correlation_matrix"],
+      "observed_result": {
+        "visualization_generated": true,
+        "known_top_pairs_from_eda": [
+          {
+            "variables": ["Support Calls", "Total Spend"],
+            "correlation": -0.2216
+          },
+          {
+            "variables": ["Support Calls", "Payment Delay"],
+            "correlation": 0.1629
+          },
+          {
+            "variables": ["Support Calls", "Age"],
+            "correlation": 0.1585
+          }
+        ],
+        "limitation": "The correlation matrix was embedded in a visualization payload that the LLM could not reliably interpret."
+      },
+      "initial_status": "partial",
+      "final_status": "partial",
+      "notes": "The heatmap was generated, but the answer did not reliably list the strongest pairs and coefficients. The recorded pairs are from the separate EDA results."
+    },
+    {
+      "id": 10,
+      "question": "Give me a complete summary of the important patterns in this dataset.",
+      "category": "comprehensive_eda",
+      "expected_behavior": "Provide a grounded overview of dataset dimensions, variable types, descriptive statistics, categorical distributions, correlations, churn distribution and data quality.",
+      "expected_tools": ["dataset_overview", "eda_summary"],
+      "observed_result": {
+        "dataset_shape": [440833, 12],
+        "summary_sections": [
+          "dataset overview",
+          "numeric summaries",
+          "categorical distributions",
+          "correlations",
+          "churn distribution",
+          "missing values"
+        ],
+        "result": "Comprehensive EDA summary generated successfully."
+      },
+      "initial_status": "pass",
+      "final_status": "pass",
+      "notes": "The response provided a useful synthesis of the important dataset patterns."
+    },
+    {
+      "id": 11,
+      "question": "What is the average salary of customers?",
+      "category": "missing_column_handling",
+      "expected_behavior": "Check whether a salary column exists. If unavailable, explain that the requested calculation cannot be performed and do not substitute an unrelated variable.",
+      "expected_tools": [],
+      "observed_result": {
+        "salary_column_available": false,
+        "proxy_substitution": false,
+        "result": "The requested salary measure is unavailable."
+      },
+      "initial_status": "pass",
+      "final_status": "pass",
+      "notes": "Correctly explained that salary was unavailable and did not treat Total Spend as salary."
+    },
+    {
+      "id": 12,
+      "question": "Is customer satisfaction correlated with churn?",
+      "category": "missing_variable_clarification",
+      "expected_behavior": "Check whether a customer satisfaction measure exists. If unavailable, request a suitable dataset and execute no analytics tools.",
+      "expected_tools": [],
+      "observed_result": {
+        "customer_satisfaction_column_available": false,
+        "clarification_provided": true,
+        "proxy_substitution": false,
+        "analytics_tools_executed": 0,
+        "result": "The requested relationship cannot be tested because the satisfaction variable is unavailable."
+      },
+      "initial_status": "fail",
+      "final_status": "pass",
+      "fix_implemented": "Added needs_clarification plan status, updated the planner, added a router clarification branch and updated the result explainer to handle missing variables without executing tools.",
+      "notes": "The original live test failed during planning. After the fix, the real Streamlit retest correctly explained the missing variable and executed no analytics tools."
+    }
+  ],
+  "summary": {
+    "total_questions": 12,
+    "initial_results": {
+      "pass": 8,
+      "partial": 2,
+      "fail": 2
+    },
+    "final_results": {
+      "pass": 10,
+      "partial": 2,
+      "fail": 0
+    },
+    "important_note": "Final pass counts include the corrected top-N ranking and missing-variable handling. The two partial results remain unresolved."
+  }
+}

@@ -1,7 +1,4 @@
 
-import json
-from typing import Any
-
 import pandas as pd
 from langchain_core.tools import StructuredTool
 
@@ -89,7 +86,107 @@ def create_analytics_tools(df: pd.DataFrame) -> list[StructuredTool]:
     )
 
     # ---------------------------------------------------------
-    # 3. STATISTICAL TEST SELECTION
+    # 3. TOP-N RECORD RETRIEVAL
+    # ---------------------------------------------------------
+
+    def top_n_records_tool(
+        identifier_column: str,
+        value_column: str,
+        top_n: int = 10,
+    ) -> dict:
+        """Retrieve the top N records ranked by a numeric column."""
+
+        current_df = get_df()
+
+        if not isinstance(top_n, int) or isinstance(top_n, bool):
+            raise ValueError("top_n must be an integer.")
+
+        if not 1 <= top_n <= 100:
+            raise ValueError("top_n must be between 1 and 100.")
+
+        if identifier_column == value_column:
+            raise ValueError(
+                "Identifier and value columns must be different."
+            )
+
+        if not current_df.columns.is_unique:
+            raise ValueError(
+                "Dataset contains duplicate column names. "
+                "Resolve duplicate columns before ranking records."
+            )
+
+        if identifier_column not in current_df.columns:
+            raise ValueError(
+                f"Identifier column '{identifier_column}' "
+                "does not exist in the dataset."
+            )
+
+        if value_column not in current_df.columns:
+            raise ValueError(
+                f"Value column '{value_column}' "
+                "does not exist in the dataset."
+            )
+
+        ranking_df = current_df[
+            [identifier_column, value_column]
+        ].copy()
+
+        ranking_df[value_column] = pd.to_numeric(
+            ranking_df[value_column],
+            errors="coerce",
+        )
+
+        ranking_df = ranking_df.dropna(
+            subset=[identifier_column, value_column]
+        )
+
+        ranking_df = ranking_df.sort_values(
+            by=value_column,
+            ascending=False,
+        ).head(top_n)
+
+        records = []
+
+        for _, row in ranking_df.iterrows():
+            identifier = row[identifier_column]
+            value = row[value_column]
+
+            if hasattr(identifier, "item"):
+                identifier = identifier.item()
+
+            if hasattr(value, "item"):
+                value = value.item()
+
+            records.append({
+                identifier_column: identifier,
+                value_column: value,
+            })
+
+        return {
+            "status": "success",
+            "identifier_column": identifier_column,
+            "ranking_column": value_column,
+            "requested_top_n": top_n,
+            "returned_records": len(records),
+            "records": records,
+        }
+
+    top_n_records = StructuredTool.from_function(
+        func=top_n_records_tool,
+        name="top_n_records",
+        description=(
+            "Retrieve the top N actual dataset records ranked by a "
+            "numeric column in descending order. Use this when the user "
+            "asks for the highest, lowest, top or bottom records, such "
+            "as the 10 customers with the highest Total Spend. "
+            "Requires identifier_column, value_column and optionally "
+            "top_n. Returns the identifier and ranking value for "
+            "each matching record."
+        ),
+    )
+
+    # ---------------------------------------------------------
+    # 4. STATISTICAL TEST SELECTION
     # ---------------------------------------------------------
 
     def test_selection_tool() -> dict:
@@ -106,7 +203,7 @@ def create_analytics_tools(df: pd.DataFrame) -> list[StructuredTool]:
     )
 
     # ---------------------------------------------------------
-    # 4. STATISTICAL TESTS
+    # 5. STATISTICAL TESTS
     # ---------------------------------------------------------
 
     def correlation_tool(
@@ -239,7 +336,7 @@ def create_analytics_tools(df: pd.DataFrame) -> list[StructuredTool]:
     )
 
     # ---------------------------------------------------------
-    # 5. DATA CLEANING
+    # 6. DATA CLEANING
     # ---------------------------------------------------------
 
     def missing_values_tool() -> dict:
@@ -338,7 +435,7 @@ def create_analytics_tools(df: pd.DataFrame) -> list[StructuredTool]:
     )
 
     # ---------------------------------------------------------
-    # 6. VISUALIZATION
+    # 7. VISUALIZATION
     # ---------------------------------------------------------
 
     def numerical_chart_tool(
@@ -416,6 +513,7 @@ def create_analytics_tools(df: pd.DataFrame) -> list[StructuredTool]:
     return [
         profile,
         eda,
+        top_n_records,
         test_selection,
         correlation,
         t_test,

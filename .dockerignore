@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.git/
+.env
+.env.*
+!.env.example
+*.pyc
+
+logs/
+data/sample/
+data/processed/
+data/uploads/
+evaluation_results/
+
+.ipynb_checkpoints/
+.vscode/

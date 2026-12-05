@@ -114,6 +114,7 @@ def _sample_warnings(sample_size, minimum=30):
     return warnings
 
 
+
 def _prepare_two_groups(
     df,
     value_column,
@@ -121,13 +122,31 @@ def _prepare_two_groups(
     group_a,
     group_b
 ):
-    """Prepare two independent numeric groups."""
+    """Prepare two independent numeric groups safely."""
+
+    _validate_columns(df, [value_column, group_column])
+
     data = df[[value_column, group_column]].copy()
 
+    # Convert the measurement column to numeric.
     data[value_column] = pd.to_numeric(
-        data[value_column], errors="coerce"
+        data[value_column],
+        errors="coerce"
     )
 
+    # Convert requested group labels when the dataset's
+    # grouping column contains numeric values.
+    if pd.api.types.is_numeric_dtype(data[group_column]):
+        try:
+            group_a = pd.to_numeric(group_a, errors="raise")
+            group_b = pd.to_numeric(group_b, errors="raise")
+        except (ValueError, TypeError):
+            raise ValueError(
+                f"Group labels must be numeric because "
+                f"'{group_column}' contains numeric values."
+            )
+
+    # Remove missing and infinite observations.
     data = (
         data.replace([np.inf, -np.inf], np.nan)
         .dropna()
@@ -145,7 +164,9 @@ def _prepare_two_groups(
 
     if len(group1) < 2 or len(group2) < 2:
         raise ValueError(
-            "Each group must contain at least 2 valid observations."
+            f"Each group must contain at least 2 valid observations. "
+            f"Found {len(group1)} for group {group_a} and "
+            f"{len(group2)} for group {group_b}."
         )
 
     if group1.nunique() < 2 and group2.nunique() < 2:
@@ -154,6 +175,7 @@ def _prepare_two_groups(
         )
 
     return group1, group2
+
 
 
 def _prepare_multiple_groups(
