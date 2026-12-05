@@ -6,6 +6,8 @@ datasets, explore data, perform statistical tests, generate
 visualizations, and ask analytical questions using natural language.
 
 **Repository:**
+
+**Live Application:** [Launch AI Analytics Copilot](https://automated-data-analytics-ai-npnoamqzkegpzu2p2durl3.streamlit.app/)
 [Automated-Data-Analytics-AI](https://github.com/dassoumyadipta2003/Automated-Data-Analytics-AI)\
 **Current release:** v1.1
 
